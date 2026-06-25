@@ -1,0 +1,15 @@
+.env
+.idea/
+.venv/
+.python_deps/
+.git_template_empty/
+.pytest_cache/
+.pytest_cache_*/
+.pytest_tmp*/
+__pycache__/
+*.py[cod]
+logs/*.log
+trace.json
+proposals/*.json
+!proposals/.gitkeep
+presentation/*.pptx
