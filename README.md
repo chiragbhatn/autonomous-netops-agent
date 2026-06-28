@@ -10,7 +10,9 @@ This repository is a working prototype for the "Autonomous NetOps Agent" assignm
 - records a Thought -> Action -> Observation trace
 - creates a Human-in-the-Loop (HITL) proposal when approval is required
 - enforces two-user RBAC for `chirag` and `vikas`
+- applies Guardrails AI plus deterministic NetOps checks for prompt injection, secrets, malformed tickets/IPs, advisory format, grounding, and UI sanitization
 - supports app auth with API keys/tokens while keeping router credentials in `.env`
+- includes an optional Streamlit UI for login, investigation runs, trace viewing, HITL proposal review, and audit viewing
 - writes JSONL audit logs for login, proposal, and network events
 
 ## What Is Implemented
@@ -23,29 +25,69 @@ This repository is a working prototype for the "Autonomous NetOps Agent" assignm
 - **HITL workflow**: creates proposal JSON files under `proposals/` when approval is needed.
 - **RBAC**: `chirag` is admin; `vikas` is read-only.
 - **Network command guardrails**: live network access uses a read-only command allowlist and blocks destructive commands such as `clear`, `configure`, `reload`, and `shutdown`.
+- **Guardrails AI safety layer**: validates user intent before tool execution and validates the final advisory before it is shown or stored.
 - **App auth**: API key/token login for users via `--api-key`.
 - **Device auth**: router/switch access stays in `.env` with username/password for now.
 - **Audit logging**: JSONL logs go to `logs/audit.log`.
+- **Streamlit UI**: role-based frontend that reuses the same `chirag` / `vikas` authentication.
 - **Tests**: `pytest` coverage for auth, proposal updates, tools, the required scenario, and the end-to-end runner.
 
 ## Repository Layout
 
+### Application Code
+
 | Path | Purpose |
 |---|---|
-| `agent/agent.py` | LangGraph orchestration, reasoning trace, OpenAI advisory synthesis, and HITL proposal creation |
-| `auth.py` | Two-user API-key auth and role lookup (`chirag` admin, `vikas` read-only) |
-| `audit.py` | JSONL audit logging helper |
-| `examples/run_scenario.py` | Main demo runner for the sample change request |
-| `scripts/approve_proposal.py` | CLI to list, approve, or deny HITL proposals (admin-only for approvals) |
-| `tools/network_cli.py` | Mock router/switch CLI tool with optional Netmiko live mode |
-| `tools/itsm.py` | Mock ITSM/ticketing tool |
-| `tools/knowledge.py` | Knowledge retrieval tool with FAISS/OpenAI embeddings |
-| `tools/ipam.py` | Mock IPAM and overlapping change-window context tool |
-| `mocks/network/10.0.0.5.json` | Example mock router output for the demo scenario |
-| `proposals/` | HITL proposal files created by the agent |
-| `logs/audit.log` | JSONL audit trail created at runtime |
-| `tests/` | Pytest suite with injected fakes for deterministic runs |
-| `task.txt` | Original assignment prompt |
+| `streamlit_app.py` | Streamlit frontend for login, investigation runs, reasoning trace viewing, HITL proposal review, and audit viewing. |
+| `agent/` | Agent package. Contains the LangGraph state graph and agent execution logic. |
+| `agent/agent.py` | Main LangGraph orchestration: validates input, parses intent, calls tools, invokes OpenAI, validates output, writes trace, and creates HITL proposals. |
+| `app/` | Streamlit helper package. Keeps UI role/permission helper logic separate from the frontend file. |
+| `app/ui_helpers.py` | UI helper functions for role labels, proposal visibility, and admin-only review actions. |
+| `tools/` | Tool package used by the agent. Each tool represents a mocked enterprise integration. |
+| `tools/itsm.py` | Mock ITSM/ServiceNow-style change-ticket lookup. |
+| `tools/network_cli.py` | Mock router CLI checks for BGP/interfaces, optional Netmiko live mode, and read-only command guardrails. |
+| `tools/ipam.py` | Mock IPAM/device context and overlapping change-window lookup. |
+| `tools/knowledge.py` | RAG-style policy retrieval using FAISS and OpenAI embeddings. |
+| `safety/` | Safety and validation package. |
+| `safety/guardrails_layer.py` | Guardrails AI wrapper plus deterministic checks for prompt injection, secrets, ticket/IP format, unsafe CLI, output recommendation format, grounding, and UI sanitization. |
+
+### Support Files
+
+| Path | Purpose |
+|---|---|
+| `auth.py` | Two-user API-key authentication and role lookup (`chirag` admin, `vikas` read-only). |
+| `audit.py` | JSONL audit logging helper used by login, network checks, and proposal events. |
+| `examples/` | Example CLI entry points. |
+| `examples/run_scenario.py` | CLI demo runner for the required NetOps scenario. |
+| `scripts/` | Operational helper scripts. |
+| `scripts/approve_proposal.py` | CLI to list, approve, or deny HITL proposals. Approval is admin-only. |
+| `mocks/` | Mock backend data used by tools. |
+| `mocks/network/10.0.0.5.json` | Example router fixture with mocked BGP neighbor and interface state. |
+| `tests/` | Pytest suite with fakes for deterministic tests and no live OpenAI calls. |
+| `requirements.txt` | Python dependencies for LangGraph, OpenAI, FAISS, Streamlit, Guardrails AI, tests, and optional Netmiko. |
+| `.env.example` | Safe example environment file. Copy to `.env` and fill real values. |
+| `.gitignore` | Keeps secrets, generated files, caches, local dependency folders, logs, and PPT outputs out of Git. |
+
+### Runtime Output
+
+| Path | Purpose |
+|---|---|
+| `proposals/` | HITL proposal JSON files created at runtime. Only `.gitkeep` should be committed. |
+| `logs/` | Runtime audit logs. Ignored by Git. |
+| `trace.json` | Generated reasoning trace from CLI runs. Ignored by Git. |
+
+### Local / Ignored Folders
+
+These may exist locally but should not be committed:
+
+- `.env` - real secrets and runtime configuration
+- `.venv/` - local virtual environment
+- `.python_deps/` - local dependency install folder used during troubleshooting
+- `.pytest_cache*/` and `.pytest_tmp*/` - test caches/temp folders
+- `.idea/` - local IDE settings
+- `__pycache__/` - Python bytecode cache
+- `.git/` - Git repository metadata
+- `.agents/` - local Codex/agent metadata
 
 ## Quick Start
 
@@ -64,6 +106,7 @@ python examples/run_scenario.py --user chirag --api-key chirag-admin-token --int
 The run will:
 
 - authenticate the user
+- validate the intent with Guardrails before tools run
 - read the mocked ITSM ticket
 - read mocked BGP/interface state from JSON
 - read mocked IPAM/device context and overlapping change windows
@@ -71,6 +114,33 @@ The run will:
 - create a `trace.json` reasoning log
 - create a `proposals/*.json` file when HITL is required
 - write audit events to `logs/audit.log`
+
+## Guardrails
+
+The PoC uses a layered guardrail model:
+
+- input validation for prompt-injection patterns, secrets, malformed `CHG-123` tickets, invalid IPv4 addresses, and unsafe CLI requests
+- output validation requiring a recommendation of `Allow`, `Deny`, or `Require human approval`
+- grounding checks so the advisory references tool evidence rather than invented state
+- HTML escaping before Streamlit display
+- deterministic RBAC, HITL, and read-only network command allowlists as hard controls
+
+Guardrails AI is initialized in `safety/guardrails_layer.py`. Hub validators such as RegexMatch, Secrets/PII detection, prompt-injection detection, and provenance checks can be plugged into the same layer as they are installed.
+
+## Streamlit UI
+
+Run the frontend with:
+
+```bash
+streamlit run streamlit_app.py
+```
+
+The UI uses the same app auth as the CLI:
+
+- `chirag` can run investigations and approve or deny HITL proposals.
+- `vikas` can run investigations and view outputs, but cannot approve or deny proposals.
+
+The UI is a demo layer. The backend guardrails still live in the agent, tool, RBAC, and proposal-review code.
 
 ## App Auth and Roles
 
@@ -144,6 +214,7 @@ Expected coverage includes:
 - mock network tool responses
 - network command guardrails for unsafe CLI strings
 - IPAM/change-overlap context in the required scenario
+- Guardrails validation for unsafe prompts, invalid tickets/IPs, advisory recommendations, and UI sanitization
 - knowledge tool OpenAI-backed retrieval path
 - required CHG-402 scenario with ITSM, network, knowledge, trace, and HITL proposal checks
 - end-to-end runner behavior with deterministic mock LLM

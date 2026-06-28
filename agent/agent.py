@@ -4,14 +4,11 @@ import os
 from datetime import datetime, timezone
 
 from audit import record_event
+from safety.guardrails_layer import GuardrailViolation, NetOpsGuardrails
 
 
 def _default_llm_factory():
     """Return the OpenAI/ChatGPT client used by the agent.
-
-    This prototype is intentionally OpenAI-only at runtime. If the package or
-    API key is missing, fail fast so the deployment cannot silently fall back to
-    a non-ChatGPT path.
     """
     try:
         import openai
@@ -50,12 +47,13 @@ def _default_llm_factory():
 
 
 class AutonomousAgent:
-    def __init__(self, itsm_tool, network_tool, knowledge_tool, ipam_tool=None, llm=None):
+    def __init__(self, itsm_tool, network_tool, knowledge_tool, ipam_tool=None, llm=None, guardrails=None):
         self.itsm = itsm_tool
         self.network = network_tool
         self.knowledge = knowledge_tool
         self.ipam = ipam_tool
         self.llm = llm or _default_llm_factory()
+        self.guardrails = guardrails or NetOpsGuardrails()
         self.trace: List[Dict[str, Any]] = []
         self.graph = self._build_graph()
 
@@ -108,6 +106,12 @@ class AutonomousAgent:
 
     def _node_parse_intent(self, state: "AgentState") -> "AgentState":
         intent = state["intent"]
+        guard_result = self.guardrails.validate_intent(intent)
+        if not guard_result.ok:
+            self._log("Observation", {"tool": "guardrails", "result": guard_result.reason})
+            raise GuardrailViolation(guard_result.reason)
+        self._log("Action", {"action": "validate_intent_guardrails", "result": guard_result.metadata or {}})
+
         thought = {"text": f"Received intent: {intent}. Parse intent."}
         self._log("Thought", thought)
 
@@ -176,14 +180,29 @@ class AutonomousAgent:
             f"IPAM/device context: {state.get('ipam', {})}",
             f"Overlapping changes: {state.get('overlapping_changes', [])}",
             f"Policies: {state['policies']}",
-            "Include risks and a recommendation (Allow / Deny / Require human approval).",
+            "Include concise risks and evidence.",
+            "End with exactly one final line in this format: Recommendation: Allow, Recommendation: Deny, or Recommendation: Require human approval.",
         ]
         prompt = "\n\n".join(prompt_parts)
         self._log("Thought", {"text": "Synthesizing final advisory with LLM."})
         self._log("Action", {"action": "call_llm", "args": {"prompt_length": len(prompt)}})
         advisory = self.llm(prompt)
-        self._log("Observation", {"tool": "llm", "result": str(advisory)})
-        return {**state, "advisory": str(advisory)}
+        advisory_text = str(advisory)
+        evidence = [
+            state["ticket"],
+            state["bgp"],
+            state["interfaces"],
+            state.get("ipam", {}),
+            state.get("overlapping_changes", []),
+            state["policies"],
+        ]
+        guard_result = self.guardrails.validate_advisory(advisory_text, evidence)
+        if not guard_result.ok:
+            self._log("Observation", {"tool": "guardrails", "result": guard_result.reason})
+            raise GuardrailViolation(guard_result.reason)
+        self._log("Action", {"action": "validate_advisory_guardrails", "result": guard_result.metadata or {}})
+        self._log("Observation", {"tool": "llm", "result": advisory_text})
+        return {**state, "advisory": advisory_text}
 
     def _node_maybe_create_proposal(self, state: "AgentState") -> "AgentState":
         parsed = state["parsed"]
