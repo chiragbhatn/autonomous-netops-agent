@@ -1,8 +1,8 @@
-from pathlib import Path
-
 from tools.knowledge import KnowledgeRetrievalTool
 import pytest
 
+from tools.ipam import IPAMQueryTool
+from tools.itsm import ITSMQueryTool
 from tools.network_cli import NetworkCLITool, validate_read_only_command
 
 
@@ -18,6 +18,28 @@ def test_network_mock_interfaces():
     result = tool.get_interfaces("10.0.0.5")
     assert result["router"] == "10.0.0.5"
     assert result["interfaces"]
+
+
+def test_network_inventory_has_multiple_mock_routers():
+    tool = NetworkCLITool()
+    for router in ("10.0.0.5", "10.0.0.6", "10.0.1.1", "10.0.2.1"):
+        bgp = tool.get_bgp_summary(router)
+        interfaces = tool.get_interfaces(router)
+
+        assert bgp["router"] == router
+        assert bgp["bgp_summary"]
+        assert interfaces["interfaces"]
+
+
+def test_itsm_and_ipam_include_additional_network_scenarios():
+    itsm = ITSMQueryTool()
+    ipam = IPAMQueryTool()
+
+    assert itsm.get_ticket("CHG-1201")["status"] == "Approved"
+    assert ipam.get_device_context("10.0.0.6")["hostname"] == "edge-router-03"
+    assert ipam.get_device_context("10.0.1.1")["role"] == "core"
+    assert ipam.get_device_context("10.0.2.1")["site"] == "DEL-DC1"
+    assert ipam.get_overlapping_changes("CHG-3309")
 
 
 def test_network_command_guardrails_allow_only_safe_show_commands():

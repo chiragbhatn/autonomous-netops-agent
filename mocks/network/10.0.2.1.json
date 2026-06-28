@@ -1,0 +1,12 @@
+{
+  "router": "10.0.2.1",
+  "bgp_summary": [
+    {"neighbor": "10.0.1.1", "state": "Established", "prefixes": 640},
+    {"neighbor": "203.0.113.9", "state": "Active", "prefixes": 0}
+  ],
+  "interfaces": [
+    {"name": "Gig0/0", "admin": "up", "oper": "up"},
+    {"name": "Gig0/1", "admin": "up", "oper": "down"},
+    {"name": "Tunnel10", "admin": "up", "oper": "up"}
+  ]
+}

@@ -62,11 +62,11 @@ This repository is a working prototype for the "Autonomous NetOps Agent" assignm
 | `scripts/` | Operational helper scripts. |
 | `scripts/approve_proposal.py` | CLI to list, approve, or deny HITL proposals. Approval is admin-only. |
 | `mocks/` | Mock backend data used by tools. |
-| `mocks/network/10.0.0.5.json` | Example router fixture with mocked BGP neighbor and interface state. |
+| `mocks/network/*.json` | Mock router fixtures with BGP neighbor and interface state for multiple routers. |
 | `tests/` | Pytest suite with fakes for deterministic tests and no live OpenAI calls. |
 | `requirements.txt` | Python dependencies for LangGraph, OpenAI, FAISS, Streamlit, Guardrails AI, tests, and optional Netmiko. |
 | `.env.example` | Safe example environment file. Copy to `.env` and fill real values. |
-| `.gitignore` | Keeps secrets, generated files, caches, local dependency folders, logs, and PPT outputs out of Git. |
+| `.gitignore` | Keeps secrets, generated files, caches, local dependency folders, and logs out of Git. |
 
 ### Runtime Output
 
@@ -114,6 +114,31 @@ The run will:
 - create a `trace.json` reasoning log
 - create a `proposals/*.json` file when HITL is required
 - write audit events to `logs/audit.log`
+
+## Mock Network Inventory
+
+The PoC includes multiple mocked routers so different change scenarios can be demonstrated without live device access:
+
+| Router | Mock hostname | Role | Site | Example ticket |
+|---|---|---|---|---|
+| `10.0.0.5` | `edge-router-02` | edge | BOM-DC1 | `CHG-402` |
+| `10.0.0.6` | `edge-router-03` | edge | BOM-DC1 | `CHG-1201` |
+| `10.0.1.1` | `core-router-01` | core | BOM-DC1 | `CHG-2207` |
+| `10.0.2.1` | `wan-router-01` | wan | DEL-DC1 | `CHG-3309` |
+
+Example prompts:
+
+```text
+Drain traffic from router 10.0.0.6 for ticket CHG-1201 and check BGP, interfaces, IPAM, overlapping changes, and policy blockers.
+```
+
+```text
+Prepare core router 10.0.1.1 for ticket CHG-2207. Check ticket approval, current BGP state, IPAM context, overlapping changes, and internal policy blockers.
+```
+
+```text
+Assess WAN router 10.0.2.1 for ticket CHG-3309. Check ticket status, BGP neighbors, interface state, IPAM, and policy risks.
+```
 
 ## Guardrails
 
@@ -226,4 +251,4 @@ Expected coverage includes:
 - The agent uses the OpenAI API for generation.
 - The knowledge tool uses FAISS plus OpenAI embeddings for retrieval.
 - Tests inject fakes to avoid live API calls, but runtime LLM and embeddings are OpenAI-backed only.
-- PowerPoint work is intentionally left out of the current code-focused pass.
+- PowerPoint artifacts are intentionally not included in this code repository.
