@@ -129,12 +129,12 @@ def render_proposals() -> None:
     col1, col2 = st.columns(2)
     with col1:
         if st.button("Approve", type="primary"):
-            update_proposal(selected.name, user.username, True)
+            update_proposal(selected.name, user, True)
             st.success(f"Approved {selected.name}")
             st.rerun()
     with col2:
         if st.button("Deny"):
-            update_proposal(selected.name, user.username, False)
+            update_proposal(selected.name, user, False)
             st.warning(f"Denied {selected.name}")
             st.rerun()
 

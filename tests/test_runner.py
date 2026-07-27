@@ -5,14 +5,31 @@ from pathlib import Path
 
 import examples.run_scenario as run_scenario
 import agent.agent as agent_module
+from agent.agent import AssistantTurn, ToolCall
 
 
 class FakeLLM:
-    def __call__(self, prompt: str) -> str:
-        return (
-            "Pre-Change Advisory:\n\n"
-            "Recommendation: Require human approval.\n"
-            "Risks: operational impact and policy review required."
+    """Tool-calling fake: investigates via tools, then concludes."""
+
+    def chat(self, messages, tools):
+        if any(m.get("role") == "tool" for m in messages):
+            return AssistantTurn(
+                content=(
+                    "Pre-Change Advisory: overlapping change window and core "
+                    "policy on interface bounce identified for CHG-402 on "
+                    "router 10.0.0.5 (BGP reviewed).\n"
+                    "Recommendation: Require human approval."
+                )
+            )
+        return AssistantTurn(
+            content="Investigating ticket, BGP, IPAM and policies.",
+            tool_calls=[
+                ToolCall("c1", "get_change_ticket", {"ticket_id": "CHG-402"}),
+                ToolCall("c2", "get_bgp_summary", {"router_ip": "10.0.0.5"}),
+                ToolCall("c3", "get_ipam_context", {"router_ip": "10.0.0.5"}),
+                ToolCall("c4", "get_overlapping_changes", {"ticket_id": "CHG-402"}),
+                ToolCall("c5", "search_policies", {"query": "drain router 10.0.0.5"}),
+            ],
         )
 
 

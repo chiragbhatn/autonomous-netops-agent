@@ -1,15 +1,49 @@
+# --- secrets / environment ---
 .env
+.env.*
+!.env.example
+
+# --- IDE / editor ---
 .idea/
+.vscode/
+
+# --- virtualenv / local deps ---
 .venv/
+venv/
+env/
 .python_deps/
 .git_template_empty/
+
+# --- python build / bytecode ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.eggs/
+
+# --- test caches / temp ---
 .pytest_cache/
 .pytest_cache_*/
 .pytest_tmp*/
-__pycache__/
-*.py[cod]
+.mypy_cache/
+.ruff_cache/
+
+# --- agent / tooling metadata ---
+.agents/
+
+# --- runtime output ---
 logs/*.log
 trace.json
 proposals/*.json
 !proposals/.gitkeep
+
+# --- presentation artifacts ---
+*.pptx
+*.ppt
 presentation/*.pptx
+
+# --- OS junk ---
+.DS_Store
+Thumbs.db
+desktop.ini

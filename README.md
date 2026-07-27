@@ -17,7 +17,7 @@ This repository is a working prototype for the "Autonomous NetOps Agent" assignm
 
 ## What Is Implemented
 
-- **Agent orchestration**: a LangGraph-based agent flow that calls tools in sequence and logs the reasoning trace.
+- **Agent orchestration**: a LangGraph ReAct agent. An `agent` node lets the LLM decide which tools to call; a conditional edge routes to a `tools` node while the LLM keeps requesting tools and to `finalize` once it stops. The tool sequence is chosen at runtime, not hardcoded, and the full Thought -> Action -> Observation trace is logged.
 - **Tool 1 - Network_CLI_Tool**: mocked BGP/interface checks from JSON fixtures, with optional Netmiko live mode.
 - **Tool 2 - ITSM_Query_Tool**: mocked change-ticket lookup for `CHG-402` and similar tickets.
 - **Tool 3 - Knowledge_Retrieval_Tool**: FAISS plus OpenAI embeddings for policy retrieval.
@@ -40,7 +40,7 @@ This repository is a working prototype for the "Autonomous NetOps Agent" assignm
 |---|---|
 | `streamlit_app.py` | Streamlit frontend for login, investigation runs, reasoning trace viewing, HITL proposal review, and audit viewing. |
 | `agent/` | Agent package. Contains the LangGraph state graph and agent execution logic. |
-| `agent/agent.py` | Main LangGraph orchestration: validates input, parses intent, calls tools, invokes OpenAI, validates output, writes trace, and creates HITL proposals. |
+| `agent/agent.py` | LangGraph ReAct orchestration: validates the intent, then runs an LLM tool-calling loop (agent node + tools node joined by a conditional edge) where the model selects tools, and finally validates the advisory, writes the trace, and creates HITL proposals. |
 | `app/` | Streamlit helper package. Keeps UI role/permission helper logic separate from the frontend file. |
 | `app/ui_helpers.py` | UI helper functions for role labels, proposal visibility, and admin-only review actions. |
 | `tools/` | Tool package used by the agent. Each tool represents a mocked enterprise integration. |
